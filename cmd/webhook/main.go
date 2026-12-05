@@ -74,13 +74,13 @@ func main() {
 func setupAuth(ctx context.Context, cfg config.Config) (dnsop.Client, *state.Kerberos) {
 	switch cfg.AuthMode {
 	case config.AuthHMACTSIG:
-		log.Printf("auth: hmac-tsig key=%s algorithm=%s", cfg.TSIGKeyName, cfg.TSIGAlgorithm)
+		log.Printf("auth: hmac-tsig key=%s algorithm=%s tls=%v", cfg.TSIGKeyName, cfg.TSIGAlgorithm, cfg.UseTLS)
 		return dnsop.NewTSIGClient(cfg.TSIGKeyName, cfg.TSIGSecret, cfg.TSIGAlgorithm,
-			false, cfg.AxfrTimeout, cfg.UpdateTimeout), nil
+			false, tlsConfig(cfg), cfg.AxfrTimeout, cfg.UpdateTimeout), nil
 
 	case config.AuthInsecure:
 		log.Printf("auth: WARN insecure — UPDATEs go out unsigned; the server's network ACL is the only thing authorising us")
-		return dnsop.NewTSIGClient("", "", "", true, cfg.AxfrTimeout, cfg.UpdateTimeout), nil
+		return dnsop.NewTSIGClient("", "", "", true, tlsConfig(cfg), cfg.AxfrTimeout, cfg.UpdateTimeout), nil
 	}
 
 	credential := "keytab"
@@ -128,4 +128,14 @@ func setupAuth(ctx context.Context, cfg config.Config) (dnsop.Client, *state.Ker
 		log.Fatalf("dns client: %v", err)
 	}
 	return client, krbState
+}
+
+func tlsConfig(cfg config.Config) dnsop.TLSConfig {
+	return dnsop.TLSConfig{
+		UseTLS:                cfg.UseTLS,
+		SkipTLSVerify:         cfg.SkipTLSVerify,
+		CAFilePath:            cfg.TLSCA,
+		ClientCertFilePath:    cfg.TLSClientCert,
+		ClientCertKeyFilePath: cfg.TLSClientCertKey,
+	}
 }

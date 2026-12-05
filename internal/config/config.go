@@ -108,6 +108,15 @@ type Config struct {
 	AxfrTimeout time.Duration
 	// UpdateTimeout bounds a single UPDATE exchange (dial+write+read).
 	UpdateTimeout time.Duration
+	// UseTLS speaks DNS over TLS to every host, as external-dns
+	// --rfc2136-use-tls: the TLS server name is the host as written in
+	// RFC2136_HOSTS. Set RFC2136_PORT to the server's DoT port (853).
+	// hmac-tsig and insecure only.
+	UseTLS           bool
+	SkipTLSVerify    bool
+	TLSCA            string
+	TLSClientCert    string
+	TLSClientCertKey string
 }
 
 // The sidecar is intentionally ownership-agnostic. It does NOT read
@@ -201,6 +210,11 @@ func Load() (Config, error) {
 		DomainFilter:            domainFilter,
 		AxfrTimeout:             axfrTimeout,
 		UpdateTimeout:           updateTimeout,
+		UseTLS:                  parseBool("RFC2136_USE_TLS"),
+		SkipTLSVerify:           parseBool("RFC2136_SKIP_TLS_VERIFY"),
+		TLSCA:                   os.Getenv("RFC2136_TLS_CA"),
+		TLSClientCert:           os.Getenv("RFC2136_TLS_CLIENT_CERT"),
+		TLSClientCertKey:        os.Getenv("RFC2136_TLS_CLIENT_CERT_KEY"),
 	}
 	if err := c.validate(); err != nil {
 		return c, err
@@ -210,6 +224,9 @@ func Load() (Config, error) {
 
 // validate enforces the per-mode contract for whichever auth mode is active.
 func (c Config) validate() error {
+	if err := c.validateTLS(); err != nil {
+		return err
+	}
 	switch c.AuthMode {
 	case AuthGSSTSIG:
 		if c.Realm == "" {
@@ -263,11 +280,49 @@ var (
 		"RFC2136_TSIG_KEY_NAME", "RFC2136_TSIG_SECRET", "RFC2136_TSIG_SECRET_FILE",
 		"RFC2136_TSIG_ALGORITHM",
 	}
+	// gss-tsig negotiates its TKEY over plain TCP, so TLS is not offered there.
+	tlsEnvVars = []string{
+		"RFC2136_USE_TLS", "RFC2136_SKIP_TLS_VERIFY", "RFC2136_TLS_CA",
+		"RFC2136_TLS_CLIENT_CERT", "RFC2136_TLS_CLIENT_CERT_KEY",
+	}
 )
+
+// validateTLS refuses TLS settings that would be ignored and files that would
+// only fail at the first exchange.
+func (c Config) validateTLS() error {
+	files := []struct{ env, path string }{
+		{"RFC2136_TLS_CA", c.TLSCA},
+		{"RFC2136_TLS_CLIENT_CERT", c.TLSClientCert},
+		{"RFC2136_TLS_CLIENT_CERT_KEY", c.TLSClientCertKey},
+	}
+	if !c.UseTLS {
+		if c.SkipTLSVerify {
+			return errors.New("RFC2136_SKIP_TLS_VERIFY is set but RFC2136_USE_TLS is off")
+		}
+		for _, f := range files {
+			if f.path != "" {
+				return fmt.Errorf("%s is set but RFC2136_USE_TLS is off", f.env)
+			}
+		}
+		return nil
+	}
+	if (c.TLSClientCert == "") != (c.TLSClientCertKey == "") {
+		return errors.New("RFC2136_TLS_CLIENT_CERT and RFC2136_TLS_CLIENT_CERT_KEY must be set together")
+	}
+	for _, f := range files {
+		if f.path == "" {
+			continue
+		}
+		if _, err := os.Stat(f.path); err != nil {
+			return fmt.Errorf("%s: %w", f.env, err)
+		}
+	}
+	return nil
+}
 
 func rejectForeignEnv(mode AuthMode) error {
 	foreign := map[AuthMode][][]string{
-		AuthGSSTSIG:  {tsigEnvVars},
+		AuthGSSTSIG:  {tsigEnvVars, tlsEnvVars},
 		AuthHMACTSIG: {gssEnvVars},
 		AuthInsecure: {gssEnvVars, tsigEnvVars},
 	}

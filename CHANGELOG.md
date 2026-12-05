@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ddo-rfc2136 is a webhook sidecar for [docker-dns-operator](https://github.com/mrkhachaturov/docker-dns-operator), implementing the [external-dns webhook provider v1 contract](https://kubernetes-sigs.github.io/external-dns/latest/docs/tutorials/webhook-provider/) against any authoritative server that speaks RFC 2136 — Active Directory (GSS-TSIG), BIND, Knot, PowerDNS and Technitium (HMAC-TSIG). The same sidecar works with the upstream kubernetes-sigs/external-dns controller.
 
+## [0.4.0] — 2026-12-05
+
+### Added
+- **DNS over TLS** for `hmac-tsig` and `insecure`, the same way external-dns does it for its rfc2136 provider: `RFC2136_USE_TLS` switches UPDATE and AXFR to `tcp-tls` with TLS 1.3, ALPN `dot` (RFC 9103) and the configured host as the TLS server name; `RFC2136_SKIP_TLS_VERIFY`, `RFC2136_TLS_CA`, `RFC2136_TLS_CLIENT_CERT` and `RFC2136_TLS_CLIENT_CERT_KEY` mirror `--rfc2136-skip-tls-verify`, `--tls-ca`, `--tls-client-cert` and `--tls-client-cert-key`. TSIG still signs every message inside the session. Port is not changed for you: set `RFC2136_PORT=853`.
+- TLS settings that would be ignored are refused at startup, like settings of another auth mode: any of them under `gss-tsig` (its TKEY negotiation stays on plain TCP), any of them without `RFC2136_USE_TLS`, a client certificate without its key, or a file that does not exist.
+
 ## [0.3.2] — 2026-07-16
 
 ### Fixed

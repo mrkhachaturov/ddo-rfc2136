@@ -115,7 +115,7 @@ func TestTSIGClient_AXFR_VerifiesSignedTransfer(t *testing.T) {
 	addr := serveAXFR(t, "example.com.", zoneRRs(t), key, secret)
 	host, port := hostPort(t, addr)
 
-	c := NewTSIGClient(key, secret, dns.HmacSHA256, false, 3*time.Second, 3*time.Second)
+	c := NewTSIGClient(key, secret, dns.HmacSHA256, false, TLSConfig{}, 3*time.Second, 3*time.Second)
 	res := c.AXFR(host, port, "example.com")
 
 	if !res.OK {

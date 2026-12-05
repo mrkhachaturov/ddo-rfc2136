@@ -61,6 +61,10 @@ Optional:
 | Env | Default | Notes |
 |---|---|---|
 | `RFC2136_PORT` | `53` | DNS port. |
+| `RFC2136_USE_TLS` | `false` | `hmac-tsig` and `insecure` only. DNS over TLS (RFC 9103: TLS 1.3, ALPN `dot`) for UPDATE and AXFR, as external-dns `--rfc2136-use-tls`. The TLS server name is the host as written in `RFC2136_HOSTS`, so name the server, not its IP; set `RFC2136_PORT=853`. |
+| `RFC2136_SKIP_TLS_VERIFY` | `false` | With `RFC2136_USE_TLS`: skip certificate verification. |
+| `RFC2136_TLS_CA` | system roots | With `RFC2136_USE_TLS`: PEM file of CAs to verify the server against. |
+| `RFC2136_TLS_CLIENT_CERT` / `RFC2136_TLS_CLIENT_CERT_KEY` | — | With `RFC2136_USE_TLS`: client certificate and key for mutual TLS, both or neither. |
 | `RFC2136_KRB5_CONF` | `/etc/krb5.conf` | `gss-tsig` only. Path to `krb5.conf`. |
 | `RFC2136_DRY_RUN` | `false` | Log changes but don't send UPDATE. Useful for dress rehearsals. |
 | `RFC2136_AXFR_ENABLED` | `true` | If `false`, read returns `[]` and the operator relies entirely on UPDATE prerequisites for collision detection. |
