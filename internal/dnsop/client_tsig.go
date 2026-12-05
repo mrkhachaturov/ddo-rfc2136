@@ -30,6 +30,7 @@ type TSIGClient struct {
 	// Insecure sends unsigned messages, leaving authorisation entirely to the
 	// server's network ACL. KeyName/Secret/Algorithm are unused when set.
 	Insecure      bool
+	TLS           TLSConfig
 	AxfrTimeout   time.Duration
 	UpdateTimeout time.Duration
 
@@ -61,6 +62,20 @@ func (c *TSIGClient) AXFR(host string, port int, zone string) RecordsResult {
 		DialTimeout:  c.AxfrTimeout,
 		ReadTimeout:  c.AxfrTimeout,
 	}
+	// As external-dns IncomeTransfer: dial with the exchange's client so the
+	// transfer runs over the same TLS session settings as an UPDATE.
+	if c.TLS.UseTLS {
+		cli, err := c.TLS.newDNSClient(host)
+		if err != nil {
+			return RecordsResult{OK: false, Phase: "tls-setup", Message: err.Error(), Retryable: false}
+		}
+		cli.DialTimeout = c.AxfrTimeout
+		conn, err := cli.Dial(addr)
+		if err != nil {
+			return RecordsResult{OK: false, Phase: "dns-send", Message: err.Error(), Retryable: true}
+		}
+		t.Conn = conn
+	}
 	ch, err := t.In(m, addr)
 	if err != nil {
 		return RecordsResult{OK: false, Phase: "dns-send", Message: err.Error(), Retryable: true}
@@ -76,13 +91,14 @@ func (c *TSIGClient) Update(host string, port int, zone string, prereqs []Prereq
 		return ApplyResult{OK: false, Phase: "dns-send", Message: err.Error(), Retryable: false}
 	}
 
-	cli := &dns.Client{
-		Net:          "tcp",
-		TsigProvider: c.sign(m),
-		DialTimeout:  c.UpdateTimeout,
-		ReadTimeout:  c.UpdateTimeout,
-		WriteTimeout: c.UpdateTimeout,
+	cli, err := c.TLS.newDNSClient(host)
+	if err != nil {
+		return ApplyResult{OK: false, Phase: "tls-setup", Message: err.Error(), Retryable: false}
 	}
+	cli.TsigProvider = c.sign(m)
+	cli.DialTimeout = c.UpdateTimeout
+	cli.ReadTimeout = c.UpdateTimeout
+	cli.WriteTimeout = c.UpdateTimeout
 
 	exchange := c.exchange
 	if exchange == nil {
@@ -97,12 +113,13 @@ func (c *TSIGClient) Update(host string, port int, zone string, prereqs []Prereq
 
 // NewTSIGClient is the main.go wiring counterpart to NewRealClient. It cannot
 // fail: there is no context to establish up front.
-func NewTSIGClient(keyName, secret, algorithm string, insecure bool, axfr, upd time.Duration) *TSIGClient {
+func NewTSIGClient(keyName, secret, algorithm string, insecure bool, tlsConfig TLSConfig, axfr, upd time.Duration) *TSIGClient {
 	return &TSIGClient{
 		KeyName:       keyName,
 		Secret:        secret,
 		Algorithm:     algorithm,
 		Insecure:      insecure,
+		TLS:           tlsConfig,
 		AxfrTimeout:   axfr,
 		UpdateTimeout: upd,
 	}

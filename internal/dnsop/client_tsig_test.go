@@ -10,7 +10,7 @@ import (
 )
 
 func hmacClient() *TSIGClient {
-	return NewTSIGClient("ddo.", "c2VjcmV0", dns.HmacSHA256, false, time.Second, time.Second)
+	return NewTSIGClient("ddo.", "c2VjcmV0", dns.HmacSHA256, false, TLSConfig{}, time.Second, time.Second)
 }
 
 func TestTSIGClient_SignsWithConfiguredKeyAndAlgorithm(t *testing.T) {
@@ -53,7 +53,7 @@ func TestTSIGClient_ProviderIsKeyedByKeyName(t *testing.T) {
 }
 
 func TestTSIGClient_InsecureSignsNothing(t *testing.T) {
-	c := NewTSIGClient("", "", "", true, time.Second, time.Second)
+	c := NewTSIGClient("", "", "", true, TLSConfig{}, time.Second, time.Second)
 	m := new(dns.Msg)
 	m.SetUpdate("example.com.")
 
@@ -93,7 +93,7 @@ func TestTSIGClient_UpdateSendsSignedMessageAndClassifies(t *testing.T) {
 }
 
 func TestTSIGClient_UpdateInsecureSendsUnsigned(t *testing.T) {
-	c := NewTSIGClient("", "", "", true, time.Second, time.Second)
+	c := NewTSIGClient("", "", "", true, TLSConfig{}, time.Second, time.Second)
 	var signed bool
 	c.exchange = func(_ *dns.Client, m *dns.Msg, _ string) (*dns.Msg, time.Duration, error) {
 		signed = m.IsTsig() != nil
